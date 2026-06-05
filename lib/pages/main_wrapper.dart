@@ -26,11 +26,25 @@ class _MainWrapperState extends State<MainWrapper> {
     _fetchUserData();
   }
 
+  String _resolveUsername(Map<String, dynamic>? data, User? user) {
+    final firestoreName =
+        (data?['username'] ?? data?['name'] ?? data?['fullName'])?.toString().trim();
+
+    if (firestoreName != null && firestoreName.isNotEmpty) return firestoreName;
+
+    final authName = user?.displayName?.trim();
+    if (authName != null && authName.isNotEmpty) return authName;
+
+    final email = user?.email;
+    if (email != null && email.contains('@')) return email.split('@').first;
+
+    return "User";
+  }
+
   Future<void> _fetchUserData() async {
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
-        // Cuba ambil data dari Firestore
         final doc = await FirebaseFirestore.instance
             .collection('users')
             .doc(user.uid)
@@ -38,21 +52,21 @@ class _MainWrapperState extends State<MainWrapper> {
 
         if (mounted) {
           setState(() {
-            _username = doc.exists ? (doc.data()?['username'] ?? "User") : "User";
+            _username = doc.exists
+                ? _resolveUsername(doc.data(), user)
+                : _resolveUsername(null, user);
             _isLoading = false;
           });
         }
       } else {
-        // Jika tidak login, jangan biar ia stuck
         if (mounted) setState(() {
           _username = "Guest";
           _isLoading = false;
         });
       }
     } catch (e) {
-      // PENTING: Jika ada ralat, paksa ia berhenti loading
       if (mounted) setState(() {
-        _username = "User";
+        _username = _resolveUsername(null, FirebaseAuth.instance.currentUser);
         _isLoading = false;
       });
     }

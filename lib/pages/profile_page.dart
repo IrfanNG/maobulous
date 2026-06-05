@@ -137,7 +137,8 @@ class _ProfilePageState extends State<ProfilePage> {
         if (!snapshot.hasData || !snapshot.data!.exists) return const Text("User data not found");
 
         var userData = snapshot.data!.data() as Map<String, dynamic>;
-        String name = userData['username'] ?? "Username";
+        final currentUser = FirebaseAuth.instance.currentUser;
+        String name = _resolveUsername(userData, currentUser);
         String email = userData['email'] ?? "email@maobulous.com";
         String profileImg = userData['profile_img'] ?? "";
 
@@ -195,6 +196,21 @@ class _ProfilePageState extends State<ProfilePage> {
         );
       },
     );
+  }
+
+  String _resolveUsername(Map<String, dynamic>? data, User? user) {
+    final firestoreName =
+        (data?['username'] ?? data?['name'] ?? data?['fullName'])?.toString().trim();
+
+    if (firestoreName != null && firestoreName.isNotEmpty) return firestoreName;
+
+    final authName = user?.displayName?.trim();
+    if (authName != null && authName.isNotEmpty) return authName;
+
+    final email = user?.email;
+    if (email != null && email.contains('@')) return email.split('@').first;
+
+    return "User";
   }
 
   Widget _buildCatStream() {

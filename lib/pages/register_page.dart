@@ -61,7 +61,10 @@ Future<void> registerUser(UserModel user, String originalPassword) async {
         email: user.email,
         password: originalPassword,
       );
-      
+
+      await userCredential.user!.updateDisplayName(user.username);
+      await userCredential.user!.reload();
+
       // 2. Ambil FCM Token secara asynchronous masa user register
       String? fcmToken;
       try {

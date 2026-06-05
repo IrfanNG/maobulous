@@ -34,29 +34,39 @@ class _MainPageState extends State<MainPage> {
 
   // 🌟 FUNGSI TARIK NAMA DARI FIRESTORE
   // Tukar fungsi kepada Future<String>
-Future<String> _fetchUsername() async {
+String _resolveUsername(Map<String, dynamic>? data, User? user) {
+    final firestoreName =
+        (data?['username'] ?? data?['name'] ?? data?['fullName'])?.toString().trim();
+
+    if (firestoreName != null && firestoreName.isNotEmpty) return firestoreName;
+
+    final authName = user?.displayName?.trim();
+    if (authName != null && authName.isNotEmpty) return authName;
+
+    final email = user?.email;
+    if (email != null && email.contains('@')) return email.split('@').first;
+
+    return "User";
+  }
+
+  Future<String> _fetchUsername() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return widget.username;
 
-    final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
-
     try {
-      final cached = await ref.get(const GetOptions(source: Source.cache));
-      if (cached.exists) {
-        return (cached.data()?['username'] as String?) ?? widget.username;
-      }
-    } catch (_) {}
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
 
-    try {
-      final serverDoc = await ref.get();
-      if (serverDoc.exists) {
-        return (serverDoc.data()?['username'] as String?) ?? widget.username;
+      if (doc.exists) {
+        return _resolveUsername(doc.data(), user);
       }
+      return _resolveUsername(null, user);
     } catch (e) {
       debugPrint("Failed to fetch username: $e");
+      return _resolveUsername(null, user);
     }
-
-    return widget.username;
   }
 
   @override
