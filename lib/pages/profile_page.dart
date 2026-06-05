@@ -139,7 +139,7 @@ class _ProfilePageState extends State<ProfilePage> {
         var userData = snapshot.data!.data() as Map<String, dynamic>;
         final currentUser = FirebaseAuth.instance.currentUser;
         String name = _resolveUsername(userData, currentUser);
-        String email = userData['email'] ?? "email@maobulous.com";
+        String email = _resolveEmail(userData, currentUser);
         String profileImg = userData['profile_img'] ?? "";
 
         return Container(
@@ -211,6 +211,25 @@ class _ProfilePageState extends State<ProfilePage> {
     if (email != null && email.contains('@')) return email.split('@').first;
 
     return "User";
+  }
+
+  String _resolveEmail(Map<String, dynamic>? data, User? user) {
+    final firestoreEmail = (data?['email'] ??
+            data?['userEmail'] ??
+            data?['emailAddress'])
+        ?.toString()
+        .trim();
+
+    if (firestoreEmail != null && firestoreEmail.isNotEmpty) {
+      return firestoreEmail;
+    }
+
+    final authEmail = user?.email?.trim();
+    if (authEmail != null && authEmail.isNotEmpty) {
+      return authEmail;
+    }
+
+    return "No email available";
   }
 
   Widget _buildCatStream() {
