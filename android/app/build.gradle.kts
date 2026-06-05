@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.maobulous"
+    namespace = "com.example.meowcare"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -29,7 +29,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.maobulous"
+        applicationId = "com.example.meowcare"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -38,7 +38,7 @@ android {
 
     buildTypes {
         getByName("release") {
-            signingConfig = signflutter build webingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
         }

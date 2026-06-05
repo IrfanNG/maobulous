@@ -46,3 +46,10 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Local MemoryCore mapping
+.jargon
+
+# Android signing keys
+android/app/*.jks
+*.keystore
