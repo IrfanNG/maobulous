@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "75711544696",
+    "project_id": "meowcare-app",
+    "storage_bucket": "meowcare-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:75711544696:android:c77104f2a3d40f469fdc8d",
+        "android_client_info": {
+          "package_name": "com.example.maobulous_admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCkT8a6pXGPW0BcJhdGrRjKlGZ1VYVJ_AM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:75711544696:android:523840f69c1f01a59fdc8d",
+        "android_client_info": {
+          "package_name": "com.example.meowcare"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCkT8a6pXGPW0BcJhdGrRjKlGZ1VYVJ_AM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

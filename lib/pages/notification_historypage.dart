@@ -1,0 +1,76 @@
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:intl/intl.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+class NotificationHistoryPage extends StatelessWidget {
+  const NotificationHistoryPage({super.key});
+  
+  @override
+  Widget build(BuildContext context) {
+      return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: const Color.fromARGB(255, 73, 41, 29),
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          "Notification History", 
+          style: GoogleFonts.raleway(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+      ),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('notification_requests') // Guna nama collection yang betul
+            .orderBy('createdAt', descending: true)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('Error: ${snapshot.error}'));
+          }
+          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+            return const Center(child: Text('No notifications yet.'));
+          }
+
+          final docs = snapshot.data!.docs;
+
+          return ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: docs.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 12),
+            itemBuilder: (context, index) {
+              final data = docs[index].data() as Map<String, dynamic>;
+              
+              // Formatting tarikh
+              DateTime date = (data['createdAt'] as Timestamp).toDate();
+              String formattedDate = DateFormat('dd MMM yyyy, HH:mm').format(date);
+
+              return Card(
+                elevation: 2,
+                child: ListTile(
+                  leading: const Icon(Icons.notifications_active, color: Color.fromARGB(255, 73, 41, 29)),
+                  title: Text(data['title'] ?? 'Title'),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 5),
+                      Text(data['body'] ?? ''),
+                      const SizedBox(height: 5),
+                      Text(formattedDate, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
