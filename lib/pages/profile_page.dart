@@ -37,6 +37,63 @@ class _ProfilePageState extends State<ProfilePage> {
     "Siamese",
   ];
 
+  void _editCat(DocumentSnapshot doc) {
+  var data = doc.data() as Map<String, dynamic>;
+  
+  // 1. Isi controller dengan data lama
+  nameController.text = data['catName'] ?? "";
+  medicalController.text = data['medicalSensitivities'] ?? "";
+  
+  // 2. Update state variable
+  setState(() {
+    selectedAge = data['catAge'] ?? 1;
+    selectedGender = data['gender'] ?? "Male";
+    selectedBreed = data['breed'];
+  });
+
+  // 3. Paparkan dialog
+  showDialog(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setDialogState) => AlertDialog(
+        title: const Text("Edit Cat Profile"),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildImagePickerInDialog(setDialogState),
+              TextField(controller: nameController, decoration: const InputDecoration(labelText: "Cat Name")),
+              _buildAgePicker(setDialogState),
+              _buildGenderRadio(setDialogState),
+              _buildBreedDropdown(setDialogState),
+              TextField(controller: medicalController, decoration: const InputDecoration(labelText: "Medical Sensitivities")),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.blue, foregroundColor: Colors.white),
+            onPressed: () async {
+              // 4. Update ke Firestore
+              await FirebaseFirestore.instance.collection('cats').doc(doc.id).update({
+                "catName": nameController.text,
+                "catAge": selectedAge,
+                "breed": selectedBreed,
+                "gender": selectedGender,
+                "medicalSensitivities": medicalController.text,
+                // Nota: Anda boleh tambah logik untuk update image di sini
+              });
+              if (mounted) Navigator.pop(context);
+            },
+            child: const Text("Update"),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
   /// FUNGSI PADAM PROFIL KUCING
   void _deleteCat(String docId) {
     showDialog(
@@ -252,81 +309,97 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildCatProfileCard(DocumentSnapshot doc) {
-    var data = doc.data() as Map<String, dynamic>;
-    String docId = doc.id; 
-    String imgStr = data['catImage'] ?? "null";
-    
-    String rawGender = data['gender'] ?? "Unknown";
-    String shortGender = rawGender.toLowerCase() == "female" ? "Female" : (rawGender.toLowerCase() == "male" ? "Male" : rawGender);
+  var data = doc.data() as Map<String, dynamic>;
+  String docId = doc.id;
+  String imgStr = data['catImage'] ?? "null";
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color.fromARGB(255, 107, 70, 57),
-        borderRadius: BorderRadius.circular(25),
-        border: Border.all(color: const Color.fromARGB(255, 73, 41, 29), width: 3),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 10, offset: const Offset(0, 5))],
-      ),
-      child: Column(
-        children: [
-          Stack(
-            children: [
-              Container(
-                height: 150,
-                width: double.infinity,
-                margin: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15)),
-                child: ClipRRect(borderRadius: BorderRadius.circular(15), child: _renderImage(imgStr)),
+  String rawGender = data['gender'] ?? "Unknown";
+  String shortGender = rawGender.toLowerCase() == "female" ? "Female" : (rawGender.toLowerCase() == "male" ? "Male" : rawGender);
+
+  return Container(
+    margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+    decoration: BoxDecoration(
+      color: const Color.fromARGB(255, 107, 70, 57),
+      borderRadius: BorderRadius.circular(25),
+      border: Border.all(color: const Color.fromARGB(255, 73, 41, 29), width: 3),
+      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 10, offset: const Offset(0, 5))],
+    ),
+    child: Column(
+      children: [
+        // 1. Stack untuk Gambar
+        Stack(
+          children: [
+            Container(
+              height: 150,
+              width: double.infinity,
+              margin: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15)),
+              child: ClipRRect(borderRadius: BorderRadius.circular(15), child: _renderImage(imgStr)),
+            ),
+            // Butang Delete di atas gambar
+            Positioned(
+              top: 20,
+              right: 20,
+              child: GestureDetector(
+                onTap: () => _deleteCat(docId),
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), shape: BoxShape.circle),
+                  child: const Icon(Icons.delete_forever, color: Colors.redAccent, size: 20),
+                ),
               ),
-              // BUTANG DELETE CAT
-              Positioned(
-                top: 18,
-                right: 18,
-                child: GestureDetector(
-                  onTap: () => _deleteCat(docId),
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.6), 
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.delete_forever,
-                      color: Colors.redAccent,
-                      size: 20,
+            ),
+          ],
+        ),
+
+        // 2. Maklumat Kucing
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ROW UNTUK NAMA DAN BUTANG EDIT
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      data['catName'].toString().toUpperCase(),
+                      style: GoogleFonts.raleway(fontSize: 22, color: Colors.white, fontWeight: FontWeight.bold),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                ),
+                  GestureDetector(
+                    onTap: () => _editCat(doc),
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      margin: const EdgeInsets.only(left: 8),
+                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.3), shape: BoxShape.circle),
+                      child: const Icon(Icons.edit, color: Colors.white, size: 20),
+                    ),
+                  ),
+                ],
               ),
+              const Divider(color: Colors.white),
+              
+              // Maklumat Breed, Gender, Age
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(child: _infoLabel("BREED", data['breed'] ?? "Unknown")),
+                  Expanded(child: Center(child: _infoLabel("GENDER", shortGender))),
+                  Expanded(child: Align(alignment: Alignment.centerRight, child: _infoLabel("AGE", "${data['catAge'] ?? data['selectedAge'] ?? 'Unknown'} Yrs"))),
+                ],
+              ),
+              const SizedBox(height: 15),
+              _medicalSection(data['medicalSensitivities']),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Column(
-              children: [
-                Text(data['catName'].toString().toUpperCase(), style: GoogleFonts.raleway(fontSize: 22, color: Colors.white, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
-                const Divider(color: Colors.white),
-                
-                // DIUBAH KEPADA WRAP: Menghilangkan isu layout overflow 29 pixel pada kad maklumat kucing
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.spaceBetween,
-                  children: [
-                    _infoLabel("BREED", data['breed'] ?? "Unknown"),
-                    _infoLabel("GENDER", shortGender),
-                    _infoLabel("AGE", "${data['catAge'] ?? data['selectedAge'] ?? 'Unknown'} Yrs"),
-                  ],
-                ),
-                const SizedBox(height: 15),
-                _medicalSection(data['medicalSensitivities']),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
+}
 
   Widget _renderImage(String imgStr, {bool isUser = false}) {
     String defaultAsset = isUser ? 'assets/images/default_user.jpg' : 'assets/images/default_cat.jpg';

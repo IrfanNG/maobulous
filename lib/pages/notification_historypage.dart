@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart'; // 1. Import Firebase Auth
 import 'package:intl/intl.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -8,7 +9,10 @@ class NotificationHistoryPage extends StatelessWidget {
   
   @override
   Widget build(BuildContext context) {
-      return Scaffold(
+    // 2. Dapatkan UID pengguna yang sedang login
+    final String? currentUid = FirebaseAuth.instance.currentUser?.uid;
+
+    return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: const Color.fromARGB(255, 73, 41, 29),
@@ -24,7 +28,8 @@ class NotificationHistoryPage extends StatelessWidget {
       ),
       body: StreamBuilder<QuerySnapshot>(
         stream: FirebaseFirestore.instance
-            .collection('notification_requests') // Guna nama collection yang betul
+            .collection('notification_requests')
+            .where('targetUid', isEqualTo: currentUid) // 3. PENTING: Filter ikut UID
             .orderBy('createdAt', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
@@ -47,7 +52,6 @@ class NotificationHistoryPage extends StatelessWidget {
             itemBuilder: (context, index) {
               final data = docs[index].data() as Map<String, dynamic>;
               
-              // Formatting tarikh
               DateTime date = (data['createdAt'] as Timestamp).toDate();
               String formattedDate = DateFormat('dd MMM yyyy, HH:mm').format(date);
 

@@ -2,6 +2,14 @@
   "projects": {
     "default": "meowcare-app"
   },
-  "targets": {},
+  "targets": {
+    "meowcare-app": {
+      "hosting": {
+        "user": [
+          "maobulous-user"
+        ]
+      }
+    }
+  },
   "etags": {}
 }

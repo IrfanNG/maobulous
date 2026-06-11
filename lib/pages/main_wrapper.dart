@@ -7,6 +7,8 @@ import 'service_catalogpage.dart';
 import 'profile_page.dart';
 import 'reservation_page.dart';
 import 'community_page.dart';
+// Import notification service anda
+import '../push_notifications.dart'; 
 
 class MainWrapper extends StatefulWidget {
   const MainWrapper({super.key});
@@ -19,11 +21,22 @@ class _MainWrapperState extends State<MainWrapper> {
   int _selectedIndex = 0;
   String? _username;
   bool _isLoading = true;
-
+  
   @override
   void initState() {
     super.initState();
     _fetchUserData();
+    
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      NotificationService().initialize(user.uid);
+    }
+  }
+
+  @override
+  void dispose() {
+    NotificationService().dispose();
+    super.dispose();
   }
 
   String _resolveUsername(Map<String, dynamic>? data, User? user) {
@@ -83,7 +96,6 @@ class _MainWrapperState extends State<MainWrapper> {
     ];
 
     return Scaffold(
-      // Jika masih loading, tunjuk spinner, jika tidak, tunjuk halaman
       body: _isLoading 
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF3B0909))) 
           : pages[_selectedIndex],

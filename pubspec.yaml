@@ -44,6 +44,7 @@ dependencies:
   flutter_image_compress: ^2.4.0
   intl: ^0.18.1
   shared_preferences: ^2.5.5
+  flutter_local_notifications: ^17.2.2
 
 dev_dependencies:
   flutter_test:

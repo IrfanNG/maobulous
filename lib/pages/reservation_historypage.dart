@@ -231,9 +231,17 @@ class ReservationHistoryPage extends StatelessWidget {
   }
 
   Widget _buildStatusBadge(String status) {
-    Color color = Colors.blueAccent;
-    if (status.toLowerCase().contains('waiting')) color = const Color.fromARGB(255, 194, 58, 58);
-    if (status.toLowerCase().contains('paid')) color = Colors.greenAccent;
+    String normalizedStatus = status.trim().toLowerCase();
+    
+    Color color;
+    switch (normalizedStatus) {
+      case 'waiting for payment': color = Colors.red; break;
+      case 'paid': color = Colors.indigo; break;
+      case 'booking confirmed': color =  Colors.teal; break;
+      case 'in progress': color =Colors.blue; break;
+      case 'completed': color = Colors.green; break;
+      default: color = Colors.blueAccent;
+    }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
