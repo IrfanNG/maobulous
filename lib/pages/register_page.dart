@@ -83,7 +83,8 @@ Future<void> registerUser(UserModel user, String originalPassword) async {
 
       // 3. Tukar UserModel ke Map dan selitkan fcmToken sekali
       Map<String, dynamic> userData = user.toFirestore();
-      userData['fcmToken'] = fcmToken ?? ''; // Simpan string kosong kalau bernilai null
+      userData['fcmToken'] = fcmToken ?? '';
+      userData['fcmTokenUpdatedAt'] = FieldValue.serverTimestamp();
 
       // 4. Hantar data lengkap ke Firestore
       await FirebaseFirestore.instance

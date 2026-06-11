@@ -1,120 +1,271 @@
-import 'dart:async'; // Penting untuk membatalkan listener
+import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'dart:developer';
 
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  log("Background message: ${message.messageId}");
+}
+
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
   factory NotificationService() => _instance;
   NotificationService._internal();
-  
-  // Variabel untuk simpan listener agar tidak bertindan
+
+  final FirebaseMessaging _fcm = FirebaseMessaging.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FlutterLocalNotificationsPlugin _localNotifications =
+      FlutterLocalNotificationsPlugin();
+
   StreamSubscription? _reservationSubscription;
+  StreamSubscription? _tokenRefreshSubscription;
+  StreamSubscription? _onMessageSubscription;
+  StreamSubscription? _onMessageOpenedAppSubscription;
 
-  /// 1. Initialize semua keperluan notifikasi
+  final Set<String> _notifiedKeys = {};
+  bool _isInitialReservationSnapshot = true;
+
+  void Function(String title, String body)? onInAppNotification;
+
   Future<void> initialize(String userId) async {
-    // Setup Local Notifications (Android)
-    const AndroidInitializationSettings initializationSettingsAndroid =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
-    const InitializationSettings initializationSettings =
-        InitializationSettings(android: initializationSettingsAndroid);
-    
-    await _localNotifications.initialize(initializationSettings);
+    if (!kIsWeb) {
+      const AndroidInitializationSettings initializationSettingsAndroid =
+          AndroidInitializationSettings('@mipmap/ic_launcher');
 
-    // Minta kebenaran (Penting untuk Android 13+)
-    await _localNotifications.initialize(initializationSettings);
+      const AndroidNotificationChannel channel = AndroidNotificationChannel(
+        'maobulous_notifications',
+        'Maobulous Notifications',
+        importance: Importance.high,
+        playSound: true,
+      );
 
+      final AndroidFlutterLocalNotificationsPlugin? androidPlugin =
+          _localNotifications.resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      await androidPlugin?.createNotificationChannel(channel);
 
-        await _localNotifications.show(
-    999,
-    'TEST',
-    'Jika anda nampak mesej ini, enjin notifikasi BERFUNGSI.',
-    const NotificationDetails(
-      android: AndroidNotificationDetails(
-        'test_id', 
-        'test_name',
-        importance: Importance.max,
-        priority: Priority.high,
-      ),
-    ),
-  );
+      const InitializationSettings initializationSettings =
+          InitializationSettings(android: initializationSettingsAndroid);
+      await _localNotifications.initialize(initializationSettings);
+    }
 
-    // Minta kebenaran FCM & simpan token
-    NotificationSettings settings = await _fcm.requestPermission();
-    if (settings.authorizationStatus == AuthorizationStatus.authorized) {
-      String? token = await _fcm.getToken();
-      if (token != null) {
-        await _saveTokenToFirestore(userId, token);
+    _onMessageSubscription =
+        FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+
+    _onMessageOpenedAppSubscription =
+        FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      log("App opened from notification: ${message.messageId}");
+    });
+
+    _listenToReservationStatus(userId);
+
+    try {
+      NotificationSettings settings = await _fcm.requestPermission();
+      if (settings.authorizationStatus == AuthorizationStatus.authorized) {
+        String? token = await _fcm.getToken();
+        if (token != null) {
+          await _saveTokenToFirestore(userId, token);
+        }
+
+        _tokenRefreshSubscription = _fcm.onTokenRefresh.listen((newToken) {
+          _saveTokenToFirestore(userId, newToken);
+        });
       }
-      
-      // Mula mendengar perubahan status tempahan
-      _listenToReservationStatus(userId);
+    } catch (e) {
+      log("FCM token setup skipped: $e");
     }
   }
 
-  /// 2. Simpan token ke Firestore
   Future<void> _saveTokenToFirestore(String userId, String token) async {
     await _firestore.collection('users').doc(userId).set({
       'fcmToken': token,
-      'lastUpdated': FieldValue.serverTimestamp(),
+      'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
 
-  /// 3. Dengar perubahan status secara real-time
+  static bool _isWaitingForPayment(String status) {
+    return status == 'waiting for payment';
+  }
+
+  static bool _isConfirmedStatus(String status) {
+    return switch (status) {
+      'confirmed' || 'booking confirmed' || 'reservation confirmed' || 'approved' => true,
+      _ => false,
+    };
+  }
+
+  static bool _isInProgressStatus(String status) {
+    return switch (status) {
+      'in progress' || 'grooming' || 'being groomed' => true,
+      _ => false,
+    };
+  }
+
+  static bool _isCompletedStatus(String status) {
+    return switch (status) {
+      'completed' || 'complete' || 'service completed' || 'ready for pickup' || 'ready to pickup' => true,
+      _ => false,
+    };
+  }
+
   void _listenToReservationStatus(String userId) {
-  _reservationSubscription?.cancel();
+    _reservationSubscription?.cancel();
+    _notifiedKeys.clear();
+    _isInitialReservationSnapshot = true;
 
-  log("Mula mendengar koleksi reservations untuk userID: $userId");
+    log("listener started for userID: $userId");
 
-  _reservationSubscription = _firestore
-      .collection('reservations')
-      .where('userID', isEqualTo: userId)
-      .snapshots()
-      .listen((snapshot) {
-    
-    log("SNAPSHOT DITERIMA: ${snapshot.docs.length} dokumen dijumpai.");
-    
-    for (var doc in snapshot.docs) {
-      log("Data Dokumen: ${doc.data()}");
-    }
-
-    for (var change in snapshot.docChanges) {
-      if (change.type == DocumentChangeType.modified) {
-        log("Perubahan dikesan pada dokumen: ${change.doc.id}");
-        // ... (kod notifikasi anda)
+    _reservationSubscription = _firestore
+        .collection('reservations')
+        .where('userID', isEqualTo: userId)
+        .snapshots()
+        .listen((snapshot) {
+      if (_isInitialReservationSnapshot) {
+        _isInitialReservationSnapshot = false;
+        return;
       }
+
+      log("snapshot received: ${snapshot.docs.length} docs");
+
+      for (var change in snapshot.docChanges) {
+        if (change.type == DocumentChangeType.modified) {
+          log("modified doc: ${change.doc.id}");
+          final data = change.doc.data();
+          if (data == null) {
+            log("skipped: data null");
+            continue;
+          }
+
+          final statusCandidates = [
+            data['reservationStatus'],
+            data['status'],
+            data['paymentStatus'],
+          ];
+
+          final normalizedStatuses = statusCandidates
+              .whereType<Object>()
+              .map((v) => v.toString().trim().toLowerCase())
+              .where((v) => v.isNotEmpty)
+              .toList();
+
+          String? matchedKind;
+          if (normalizedStatuses.any(_isWaitingForPayment)) {
+            matchedKind = 'waiting_for_payment';
+          } else if (normalizedStatuses.any(_isConfirmedStatus)) {
+            matchedKind = 'confirmed';
+          } else if (normalizedStatuses.any(_isInProgressStatus)) {
+            matchedKind = 'in_progress';
+          } else if (normalizedStatuses.any(_isCompletedStatus)) {
+            matchedKind = 'completed';
+          }
+
+          log("normalized statuses: $normalizedStatuses matched: $matchedKind");
+
+          if (matchedKind == null) {
+            log("skipped: unmatched statuses $normalizedStatuses");
+            continue;
+          }
+
+          String catName;
+          final services = data['services'];
+          if (services is List && services.isNotEmpty) {
+            catName = (services[0]['catName'] ?? services[0]['cat_name'] ?? '').toString();
+          } else {
+            catName = '';
+          }
+          catName = catName.isNotEmpty
+              ? catName
+              : (data['catName'] ?? data['cat_name'] ?? data['petName'] ?? data['name'] ?? 'Your cat').toString();
+
+          final dedupKey = '${change.doc.id}:$matchedKind';
+          if (_notifiedKeys.contains(dedupKey)) {
+            log("skipped: duplicate $dedupKey");
+            continue;
+          }
+
+          log("triggering $matchedKind notification");
+          _notifiedKeys.add(dedupKey);
+          _showLocalNotification(
+            userId: userId,
+            reservationId: change.doc.id,
+            kind: matchedKind,
+            catName: catName,
+          );
+        }
+      }
+    }, onError: (error) {
+      log("ERROR FIRESTORE: $error");
+    });
+  }
+
+  void _handleForegroundMessage(RemoteMessage message) {
+    log("Foreground message: ${message.messageId}");
+    if (kIsWeb) return;
+    final notification = message.notification;
+    if (notification != null) {
+      _localNotifications.show(
+        DateTime.now().millisecondsSinceEpoch.remainder(100000),
+        notification.title ?? 'Maobulous',
+        notification.body ?? '',
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'maobulous_notifications',
+            'Maobulous Notifications',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+        ),
+      );
     }
-  }, onError: (error) {
-    log("ERROR FIRESTORE: $error");
-  });
-}
+  }
 
-  /// 4. Paparkan notifikasi lokal
-  Future<void> _showLocalNotification(String status, String catName) async {
-    String body = "";
-    
-    // Tukar kepada lowercase untuk lebih selamat
-    String statusLower = status.toLowerCase();
+  Future<void> _showLocalNotification({
+    required String userId,
+    required String reservationId,
+    required String kind,
+    required String catName,
+  }) async {
+    String title;
+    String body;
 
-    switch (statusLower) {
-      case 'waiting for payment': 
-        body = "Please try again to proceed you reservation for $catName !.";
+    switch (kind) {
+      case 'waiting_for_payment':
+        title = 'Payment Required';
+        body = 'Please try again to proceed your reservation for $catName!.';
         break;
-      case 'booking confirmed':
-        body = "Yay! The reservation for $catName has been confirmed.";
+      case 'confirmed':
+        title = 'Booking Confirmed';
+        body = 'Yay! The reservation for $catName has been confirmed.';
         break;
-      case 'in progress':
-        body = "Meow! $catName is currently being groomed. Please be patient!";
+      case 'in_progress':
+        title = 'Grooming in Progress';
+        body = 'Meow! $catName is currently being groomed. Please be patient!';
         break;
       case 'completed':
-        body = "$catName is all done! You can come and pick up your cat now.";
+        title = 'Service Completed';
+        body = '$catName is all done! You can come and pick up your cat now.';
         break;
       default:
-        log("Status '$status' tidak dijumpai dalam case, notifikasi tidak dihantar.");
         return;
     }
-   
+
+    await _firestore.collection('notification_requests').add({
+      'targetUid': userId,
+      'title': title,
+      'body': body,
+      'createdAt': FieldValue.serverTimestamp(),
+      'type': 'reservation_status',
+      'reservationId': reservationId,
+      'status': kind,
+    });
+
+    if (kIsWeb) {
+      log("web callback exists: ${onInAppNotification != null}");
+      onInAppNotification?.call(title, body);
+      return;
+    }
 
     const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
       'reservation_channel_id',
@@ -125,14 +276,16 @@ class NotificationService {
 
     await _localNotifications.show(
       DateTime.now().millisecondsSinceEpoch.remainder(100000),
-      'Maobulous Update',
+      title,
       body,
       const NotificationDetails(android: androidDetails),
     );
   }
 
-  /// 5. Fungsi untuk membatalkan listener bila perlu (panggil dalam dispose)
   void dispose() {
     _reservationSubscription?.cancel();
+    _tokenRefreshSubscription?.cancel();
+    _onMessageSubscription?.cancel();
+    _onMessageOpenedAppSubscription?.cancel();
   }
 }

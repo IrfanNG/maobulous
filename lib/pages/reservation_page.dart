@@ -278,7 +278,7 @@ var response = await http.post(
     'billEmail': user.email ?? "user@mail.com",
     'billPhone': '0123456789',
     'billReturnUrl': kIsWeb
-        ? 'https://meowcare-app.web.app/payment-return'
+        ? '${Uri.base.origin}/payment-return?reservationId=${ref.id}'
         : 'maobulous://success',
     'billCallbackUrl': '', // Buang URL functions jika belum ada backend
   },
@@ -297,6 +297,11 @@ if (!mounted) return;
     _pendingBillCode = billCode;
     _pendingDocRef = ref;
   });
+
+        await ref.update({
+          'toyyibpayBillCode': billCode,
+          'paymentStatus': 'Waiting for Payment',
+        });
 
         if (kIsWeb) {
           final prefs = await SharedPreferences.getInstance();

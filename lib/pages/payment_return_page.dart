@@ -12,11 +12,13 @@ import 'main_wrapper.dart';
 class PaymentReturnPage extends StatefulWidget {
   final String billCode;
   final String reservationId;
+  final String? initialReturnStatus;
 
   const PaymentReturnPage({
     super.key,
     required this.billCode,
     required this.reservationId,
+    this.initialReturnStatus,
   });
 
   @override
@@ -210,7 +212,20 @@ class _PaymentReturnPageState extends State<PaymentReturnPage> {
     _checkPayment();
   }
 
+  bool _isPaidValue(String? value) {
+    final normalized = value?.trim().toLowerCase();
+    return normalized == '1' ||
+        normalized == 'success' ||
+        normalized == 'successful' ||
+        normalized == 'paid';
+  }
+
   Future<void> _checkPayment() async {
+    debugPrint('PaymentReturnPage billCode=${widget.billCode} reservationId=${widget.reservationId} initialReturnStatus=${widget.initialReturnStatus}');
+
+    final bool paidFromReturn = _isPaidValue(widget.initialReturnStatus);
+
+    bool paidFromApi = false;
     try {
       var statusResp = await http.post(
         Uri.parse('https://toyyibpay.com/index.php/api/getBillTransactions'),
@@ -220,47 +235,56 @@ class _PaymentReturnPageState extends State<PaymentReturnPage> {
         },
       );
 
-      bool paid = false;
+      debugPrint('ToyyibPay status response: ${statusResp.statusCode} ${statusResp.body}');
 
       if (statusResp.statusCode == 200 && statusResp.body != "No data found!") {
         var statusData = jsonDecode(statusResp.body);
         if (statusData is List && statusData.isNotEmpty) {
           var paymentStatus = statusData[0]['billpaymentStatus']?.toString() ??
               statusData[0]['billPaymentStatus']?.toString() ??
-              '0';
-          paid = paymentStatus == '1';
-        }
-      }
-
-      if (paid) {
-        try {
-          await FirebaseFirestore.instance
-              .collection('reservations')
-              .doc(widget.reservationId)
-              .update({'status': 'Paid'});
-        } catch (_) {}
-      }
-
-      if (kIsWeb) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.remove('pendingToyyibBillCode');
-        await prefs.remove('pendingReservationId');
-      }
-
-      if (mounted) {
-        if (paid) {
-          Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(
-              builder: (_) => PaymentSuccessHomePage(reservationId: widget.reservationId),
-            ),
-            (route) => false,
-          );
-        } else {
-          setState(() => _status = _PaymentStatus.failed);
+              statusData[0]['billpaymentStatusCode']?.toString() ??
+              statusData[0]['billPaymentStatusCode']?.toString() ??
+              statusData[0]['status']?.toString() ??
+              statusData[0]['status_id']?.toString() ??
+              '';
+          paidFromApi = _isPaidValue(paymentStatus);
         }
       }
     } catch (e) {
-      if (mounted) {
+      debugPrint('ToyyibPay API error: $e');
+    }
+
+    final paid = paidFromReturn || paidFromApi;
+    debugPrint('Payment decision: paid=$paid (return=$paidFromReturn api=$paidFromApi)');
+
+    if (paid) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('reservations')
+            .doc(widget.reservationId)
+            .update({
+          'status': 'Paid',
+          'paymentStatus': 'Paid',
+          'paidAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
+    }
+
+    if (kIsWeb) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('pendingToyyibBillCode');
+      await prefs.remove('pendingReservationId');
+    }
+
+    if (mounted) {
+      if (paid) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (_) => PaymentSuccessHomePage(reservationId: widget.reservationId),
+          ),
+          (route) => false,
+        );
+      } else {
         setState(() => _status = _PaymentStatus.failed);
       }
     }

@@ -52,8 +52,10 @@ class NotificationHistoryPage extends StatelessWidget {
             itemBuilder: (context, index) {
               final data = docs[index].data() as Map<String, dynamic>;
               
-              DateTime date = (data['createdAt'] as Timestamp).toDate();
-              String formattedDate = DateFormat('dd MMM yyyy, HH:mm').format(date);
+              final createdAt = data['createdAt'];
+              final formattedDate = createdAt is Timestamp
+                  ? DateFormat('dd MMM yyyy, HH:mm').format(createdAt.toDate())
+                  : 'Date unavailable';
 
               return Card(
                 elevation: 2,

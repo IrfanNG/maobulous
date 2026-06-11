@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:provider/provider.dart'; 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
@@ -11,24 +12,30 @@ import 'pages/post_provider.dart';
 import 'pages/main_wrapper.dart'; 
 import 'pages/login_page.dart';
 import 'pages/payment_return_page.dart';
+import 'push_notifications.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
-  } catch (e) {
-    if (e.toString().contains('duplicate-app')) {
+  } on FirebaseException catch (e) {
+    if (e.code == 'duplicate-app') {
       debugPrint('Firebase sudah diinisialisasi, meneruskan aplikasi...');
     } else {
       rethrow;
     }
   }
 
+  if (!kIsWeb) {
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  }
+
   String? paymentBillCode;
   String? paymentReservationId;
+  String? initialReturnStatus;
   bool isPaymentReturn = false;
 
   if (kIsWeb) {
@@ -41,6 +48,19 @@ void main() async {
       final prefs = await SharedPreferences.getInstance();
       paymentBillCode = prefs.getString('pendingToyyibBillCode');
       paymentReservationId = prefs.getString('pendingReservationId');
+
+      paymentBillCode ??= uri.queryParameters['billcode'] ??
+          uri.queryParameters['billCode'] ??
+          uri.queryParameters['BillCode'];
+      paymentReservationId ??= uri.queryParameters['reservationId'] ??
+          uri.queryParameters['reservation_id'] ??
+          uri.queryParameters['order_id'] ??
+          uri.queryParameters['externalRefNo'];
+
+      initialReturnStatus = uri.queryParameters['status_id'] ??
+          uri.queryParameters['status'] ??
+          uri.queryParameters['billpaymentStatus'] ??
+          uri.queryParameters['billPaymentStatus'];
     }
   }
 
@@ -53,6 +73,7 @@ void main() async {
         paymentBillCode: paymentBillCode,
         paymentReservationId: paymentReservationId,
         isPaymentReturn: isPaymentReturn,
+        initialReturnStatus: initialReturnStatus,
       ),
     ),
   );
@@ -62,12 +83,14 @@ class MyApp extends StatelessWidget {
   final String? paymentBillCode;
   final String? paymentReservationId;
   final bool isPaymentReturn;
+  final String? initialReturnStatus;
 
   const MyApp({
     super.key,
     this.paymentBillCode,
     this.paymentReservationId,
     this.isPaymentReturn = false,
+    this.initialReturnStatus,
   });
 
   @override
@@ -77,6 +100,7 @@ class MyApp extends StatelessWidget {
       home = PaymentReturnPage(
         billCode: paymentBillCode!,
         reservationId: paymentReservationId!,
+        initialReturnStatus: initialReturnStatus,
       );
     } else if (isPaymentReturn) {
       home = const PaymentSessionExpiredPage();

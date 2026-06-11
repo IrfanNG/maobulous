@@ -25,7 +25,7 @@ class _MainPageState extends State<MainPage> {
 
   @override
   void initState() {
-    super.initState();// 🌟 Panggil fungsi untuk tarik nama dari Firestore
+    super.initState();
     updateFCMTokenInFirestore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       listenToAdminNotifications();
@@ -165,17 +165,36 @@ String _resolveUsername(Map<String, dynamic>? data, User? user) {
   }
 
   void listenToAdminNotifications() {
-    User? currentUser = FirebaseAuth.instance.currentUser;
+    final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser == null) return;
+
+    final listenerStartedAt = DateTime.now();
+    final shownNotificationIds = <String>{};
+
     _notificationSubscription = FirebaseFirestore.instance
         .collection('notification_requests')
         .where('targetUid', isEqualTo: currentUser.uid)
         .snapshots()
         .listen((snapshot) {
-      for (var change in snapshot.docChanges) {
-        if (change.type == DocumentChangeType.added) {
-          var data = change.doc.data() as Map<String, dynamic>;
-          if (mounted) _showCustomTopNotification(data['title'] ?? 'Update! 🐾', data['body'] ?? '');
+      for (final change in snapshot.docChanges) {
+        if (change.type != DocumentChangeType.added) continue;
+        if (shownNotificationIds.contains(change.doc.id)) continue;
+
+        final data = change.doc.data();
+        if (data == null) continue;
+        if (data['type'] == 'reservation_status') continue;
+
+        final createdAt = data['createdAt'];
+        if (createdAt is! Timestamp) continue;
+        if (!createdAt.toDate().isAfter(listenerStartedAt)) continue;
+
+        shownNotificationIds.add(change.doc.id);
+
+        if (mounted) {
+          _showCustomTopNotification(
+            data['title'] ?? 'Update! 🐾',
+            data['body'] ?? '',
+          );
         }
       }
     });
